@@ -22,24 +22,68 @@ struct WebGroup {
     urls: Vec<String>,
 }
 
-fn get_config_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
-    let mut config_dir = app
+
+
+#[derive(Debug, serde::Deserialize, serde::Serialize)]
+struct TasksConfig {
+    #[serde(default)]
+    taskslists: Vec<TaskList>,
+}
+
+#[derive(Debug, serde::Deserialize, serde::Serialize)]
+struct TaskList {
+    id: String,
+    name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    workspace_id: Option<String>,
+    #[serde(default)]
+    tasksitems: Vec<TaskItem>,
+}
+
+#[derive(Debug, serde::Deserialize,serde::Serialize)]
+struct TaskItem {
+    id: String,
+    name: String,
+    #[serde(default)]
+    description: String,
+    status: bool,
+    created_at: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    due_date: Option<String>,
+}
+
+fn get_app_data_file(
+    app: &tauri::AppHandle, 
+    file_name: &str,
+    legacy_relative_path: Option<&str>,
+) -> Result<PathBuf, String> {
+    let mut dir = app
         .path()
         .app_config_dir()
-        .map_err(|e| format!("Не удалось определить папку конфигурации: {}", e))?;
+        .map_err(|err| format!("Не удалось определить папку: {}", err))?;
 
-    std::fs::create_dir_all(&config_dir)
-        .map_err(|e| format!("Не удалось создать папку конфигурации: {}", e))?;
-
-    config_dir.push("config.json");
-
-    let legacy_path = Path::new("../config.json");
-    if !config_dir.exists() && legacy_path.exists() {
-        std::fs::copy(legacy_path, &config_dir)
-            .map_err(|e| format!("Не удалось скопировать существующий config.json: {}", e))?;
+    std::fs::create_dir_all(&dir)
+        .map_err(|err| format!("Не удалось создать папку конфигурации: {}", err))?;
+    
+        dir.push(file_name);
+    
+    if let Some(legacy) = legacy_relative_path {
+        let legacy_path = Path::new(legacy);
+        if !dir.exists() && legacy_path.exists() {
+            std::fs::copy(legacy_path, &dir)
+                .map_err(|err| format!("Не удалось скопировать {}: {}", file_name, err))?;
+        }
     }
 
-    Ok(config_dir)
+    Ok(dir)
+}
+
+fn get_config_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    get_app_data_file(app, "config.json", Some("../config.json"))
+}
+
+fn get_tasks_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    get_app_data_file(app, "tasks.json", Some("../tasks.json"))
 }
 
 fn load_config(config_path: &Path) -> Result<AppConfig, String> {
